@@ -1,0 +1,60 @@
+# NutriScan
+
+A tiny offline web app for logging calories and nutrients. You describe a meal to Claude,
+Claude estimates the nutrition and gives you a QR code, and NutriScan scans it into your daily log.
+
+- No backend and no account. Data is stored on the device (localStorage).
+- Works offline after the first load. Installable to the home screen (PWA).
+- Scan with the camera, from a screenshot/image, or paste the JSON.
+- Daily totals vs. goals, day-by-day history, edit/delete, JSON backup, CSV export.
+
+## Workflow
+
+1. In NutriScan, open **Settings → Prompt for Claude → Copy prompt**, and paste it into a Claude chat.
+2. Tell Claude what you ate ("two eggs, toast with butter, black coffee").
+3. Claude replies with a QR code + the same data as text.
+4. In NutriScan, tap **Scan**. If the QR code is on the same phone, screenshot it and use **From image**.
+5. Check the numbers and tap **Save**.
+
+## QR payload format (v1)
+
+One line of minified JSON:
+
+```json
+{"v":1,"name":"Chicken burrito bowl","meal":"Lunch","at":"2026-12-08T13:15",
+ "kcal":720,"p":42,"c":78,"f":24,"fib":11,"sug":6,"sf":8,"na":1350,
+ "items":[{"n":"Rice","q":"1 cup","kcal":205}]}
+```
+
+| key | meaning | unit | required |
+|---|---|---|---|
+| `v` | format version (`1`) | | recommended |
+| `name` | short meal name | | recommended |
+| `meal` | `Breakfast`, `Lunch`, `Dinner`, or `Snack` | | no (guessed from time) |
+| `at` | when eaten, local `YYYY-MM-DDTHH:MM` | | no (defaults to now) |
+| `kcal` | energy | kcal | at least one nutrient |
+| `p` / `c` / `f` | protein / carbs / fat | g | |
+| `fib` / `sug` / `sf` | fiber / sugar / saturated fat | g | |
+| `na` | sodium | mg | |
+| `items` | `[{"n":name,"q":amount,"kcal":n}]` | | no |
+
+The parser is lenient: long names (`calories`, `protein`, `carbs`, `fat`, `sodium`, …), numbers as strings,
+a top-level array or `{"meals":[...]}` (logs several meals at once), and stray code fences are all accepted.
+Scanning the same code twice asks before logging a duplicate.
+
+## Running it
+
+Any static file host works. Camera access needs HTTPS (or `localhost`).
+
+```bash
+python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+For your phone, host it on HTTPS, e.g. GitHub Pages: push this folder to a repo and enable Pages.
+When you change app files, bump `VERSION` in `sw.js` so phones pick up the update.
+
+## Files
+
+- `index.html`, `style.css`, `app.js`: the app
+- `sw.js`, `manifest.webmanifest`, `icon.svg`: offline + install support
+- `vendor/jsQR.js`: QR decoder ([jsQR](https://github.com/cozmo/jsQR) 1.4.0, Apache-2.0), used when the browser has no built-in `BarcodeDetector` (e.g. iPhone)

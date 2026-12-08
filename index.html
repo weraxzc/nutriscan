@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>NutriScan</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>NutriScan</h1>
+  </header>
+
+  <main>
+    <!-- LOG -->
+    <section id="view-log" class="view active">
+      <div class="daynav">
+        <button id="prev-day" class="icon-btn" aria-label="Previous day">‹</button>
+        <button id="day-label" class="day-label"></button>
+        <button id="next-day" class="icon-btn" aria-label="Next day">›</button>
+      </div>
+
+      <div class="card totals">
+        <div class="kcal-ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" class="ring-bg"/>
+            <circle cx="60" cy="60" r="52" class="ring-fg" id="kcal-arc"/>
+          </svg>
+          <div class="kcal-center">
+            <div class="kcal-num" id="kcal-total">0</div>
+            <div class="kcal-sub" id="kcal-goal">of 2000 kcal</div>
+          </div>
+        </div>
+        <div class="macros" id="macro-bars"></div>
+      </div>
+
+      <div class="card micro" id="micro-list"></div>
+
+      <h2 class="section-title">Meals</h2>
+      <ul class="entries" id="entries"></ul>
+      <p class="empty" id="empty-msg">Nothing logged this day. Tap <b>Scan</b> to add a meal.</p>
+    </section>
+
+    <!-- SCAN -->
+    <section id="view-scan" class="view">
+      <div class="scanner card">
+        <div class="video-wrap" id="video-wrap">
+          <video id="video" playsinline muted></video>
+          <div class="reticle"></div>
+          <div class="cam-off" id="cam-off">Camera is off</div>
+        </div>
+        <div class="row">
+          <button id="cam-toggle" class="btn primary">Start camera</button>
+          <label class="btn">
+            From image
+            <input type="file" id="file-input" accept="image/*" hidden>
+          </label>
+        </div>
+        <p class="hint">Is the QR code on this phone? Screenshot it and use <b>From image</b>.</p>
+        <p class="status" id="scan-status"></p>
+      </div>
+
+      <details class="card">
+        <summary>Paste the data instead</summary>
+        <textarea id="paste-input" rows="5" placeholder='{"v":1,"name":"Oatmeal","kcal":350,"p":12,"c":55,"f":8}'></textarea>
+        <button id="paste-btn" class="btn">Use pasted data</button>
+      </details>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h2>Daily goals</h2>
+        <form id="goals-form" class="goals"></form>
+      </div>
+
+      <div class="card">
+        <h2>Prompt for Claude</h2>
+        <p class="hint">Paste this into Claude once per chat. Then just describe what you ate.</p>
+        <pre id="prompt-text" class="prompt"></pre>
+        <button id="copy-prompt" class="btn primary">Copy prompt</button>
+      </div>
+
+      <div class="card">
+        <h2>Data</h2>
+        <div class="row wrap">
+          <button id="export-json" class="btn">Export backup (JSON)</button>
+          <button id="export-csv" class="btn">Export CSV</button>
+          <label class="btn">Import backup<input type="file" id="import-file" accept="application/json,.json" hidden></label>
+          <button id="clear-all" class="btn danger">Delete all data</button>
+        </div>
+        <p class="hint">Everything is stored only on this device.</p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="log" class="tab active"><span>📒</span>Log</button>
+    <button data-view="scan" class="tab scan-tab"><span>⌗</span>Scan</button>
+    <button data-view="settings" class="tab"><span>⚙︎</span>Settings</button>
+  </nav>
+
+  <!-- Confirm / edit dialog -->
+  <dialog id="entry-dialog">
+    <form method="dialog" id="entry-form">
+      <h2 id="dialog-title">Add meal</h2>
+      <label>Name <input name="name" required></label>
+      <div class="grid2">
+        <label>Meal
+          <select name="meal">
+            <option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option>
+          </select>
+        </label>
+        <label>When <input type="datetime-local" name="at" required></label>
+      </div>
+      <div class="grid3" id="nutrient-fields"></div>
+      <div id="items-preview"></div>
+      <div class="row end">
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="save" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="vendor/jsQR.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

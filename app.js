@@ -1,0 +1,552 @@
+'use strict';
+
+/* ---------- Nutrient definitions ---------- */
+// key: short key used in QR payload and storage
+const NUTRIENTS = [
+  { key: 'kcal', label: 'Calories', unit: 'kcal', goal: 2000, aliases: ['calories', 'cal', 'energy'] },
+  { key: 'p',    label: 'Protein',  unit: 'g',    goal: 120,  aliases: ['protein'] },
+  { key: 'c',    label: 'Carbs',    unit: 'g',    goal: 230,  aliases: ['carbs', 'carbohydrates', 'carb'] },
+  { key: 'f',    label: 'Fat',      unit: 'g',    goal: 70,   aliases: ['fat', 'total_fat'] },
+  { key: 'fib',  label: 'Fiber',    unit: 'g',    goal: 30,   aliases: ['fiber', 'fibre'] },
+  { key: 'sug',  label: 'Sugar',    unit: 'g',    goal: 50,   aliases: ['sugar', 'sugars'] },
+  { key: 'sf',   label: 'Sat. fat', unit: 'g',    goal: 20,   aliases: ['saturated_fat', 'satfat', 'sat_fat'] },
+  { key: 'na',   label: 'Sodium',   unit: 'mg',   goal: 2300, aliases: ['sodium', 'salt_mg'] },
+];
+const NUT_BY_KEY = Object.fromEntries(NUTRIENTS.map(n => [n.key, n]));
+const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+const STORE_KEY = 'nutriscan.v1';
+
+const CLAUDE_PROMPT = `You are my nutrition logger. Whenever I describe something I ate, estimate its nutrition and give me a QR code for my NutriScan app.
+
+For each meal:
+1. Briefly list your assumptions (portion sizes, cooking method).
+2. Build ONE line of minified JSON in exactly this format (numbers only, no units, round to whole numbers):
+{"v":1,"name":"<short meal name>","meal":"<Breakfast|Lunch|Dinner|Snack>","kcal":0,"p":0,"c":0,"f":0,"fib":0,"sug":0,"sf":0,"na":0,"items":[{"n":"<food>","q":"<amount>","kcal":0}]}
+   p = protein g, c = carbs g, f = fat g, fib = fiber g, sug = sugar g, sf = saturated fat g, na = sodium mg.
+   Add "at":"YYYY-MM-DDTHH:MM" only if I tell you when I ate. Leave out "meal" if unclear.
+   Keep it short: at most 8 items and short item names, so the QR code stays easy to scan.
+3. Generate a QR code image that encodes that exact JSON string (for example with Python's qrcode library, or an HTML artifact). Use error correction level M and a white margin.
+4. Show the JSON as plain text under the QR code, so I can paste it if scanning fails.
+
+If I correct you ("it was a large portion"), give me a new QR code.`;
+
+/* ---------- State ---------- */
+let state = load();
+let currentDay = todayKey();
+let editingId = null;      // id of entry being edited, or null for new
+let pendingSrcHash = null; // hash of scanned payload for duplicate detection
+let pendingItems = null;
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && Array.isArray(s.entries)) {
+      s.goals = { ...defaultGoals(), ...(s.goals || {}) };
+      return s;
+    }
+  } catch (_) { /* ignore */ }
+  return { entries: [], goals: defaultGoals() };
+}
+function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function defaultGoals() { return Object.fromEntries(NUTRIENTS.map(n => [n.key, n.goal])); }
+
+/* ---------- Helpers ---------- */
+const $ = sel => document.querySelector(sel);
+function pad(n) { return String(n).padStart(2, '0'); }
+function dayKeyOf(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function todayKey() { return dayKeyOf(new Date()); }
+function localDateTime(d) { return `${dayKeyOf(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function shiftDay(key, delta) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayKeyOf(new Date(y, m - 1, d + delta));
+}
+function fmt(n) { return Math.round(n).toLocaleString(); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function hashStr(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+function guessMeal(date) {
+  const h = date.getHours();
+  if (h >= 4 && h < 11) return 'Breakfast';
+  if (h >= 11 && h < 15) return 'Lunch';
+  if (h >= 17 && h < 22) return 'Dinner';
+  return 'Snack';
+}
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+/* ---------- Payload parsing ---------- */
+// Accepts: a meal object, an array of meals, or {"meals":[...]}. Lenient about key names.
+function parsePayload(text) {
+  text = String(text).trim();
+  // Allow an optional prefix such as "NUTRI:" and stray code fences.
+  text = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
+  const start = text.search(/[\[{]/);
+  if (start < 0) throw new Error('No meal data found in this code.');
+  let data;
+  try { data = JSON.parse(text.slice(start)); }
+  catch (_) { throw new Error('This code does not contain valid meal data.'); }
+
+  let list = Array.isArray(data) ? data : Array.isArray(data.meals) ? data.meals : [data];
+  const meals = list.map(normalizeMeal).filter(Boolean);
+  if (!meals.length) throw new Error('No calories or nutrients found in this code.');
+  return meals;
+}
+
+function num(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : NaN;
+  if (typeof v === 'string') { const n = parseFloat(v.replace(',', '.')); return isFinite(n) ? n : NaN; }
+  return NaN;
+}
+
+function normalizeMeal(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const lower = {};
+  for (const [k, v] of Object.entries(raw)) lower[k.toLowerCase()] = v;
+  // nutrients may also be nested under "n" / "nutrients"
+  const nested = (typeof lower.nutrients === 'object' && lower.nutrients) || {};
+  for (const [k, v] of Object.entries(nested)) if (!(k.toLowerCase() in lower)) lower[k.toLowerCase()] = v;
+
+  const nut = {};
+  let found = 0;
+  for (const n of NUTRIENTS) {
+    for (const k of [n.key, ...n.aliases]) {
+      const v = num(lower[k]);
+      if (!isNaN(v)) { nut[n.key] = Math.max(0, v); found++; break; }
+    }
+  }
+  if (!found) return null;
+
+  let at = null;
+  const atRaw = lower.at || lower.time || lower.datetime || lower.date;
+  if (atRaw) {
+    const d = new Date(atRaw);
+    if (!isNaN(d)) at = d;
+  }
+  let meal = lower.meal || lower.type;
+  meal = MEALS.find(m => typeof meal === 'string' && m.toLowerCase() === meal.toLowerCase()) || null;
+
+  let items = Array.isArray(lower.items) ? lower.items.map(it => {
+    if (typeof it === 'string') return { n: it };
+    if (Array.isArray(it)) return { n: String(it[0] ?? ''), q: it[1] != null ? String(it[1]) : '', kcal: num(it[2]) };
+    if (it && typeof it === 'object') return { n: String(it.n ?? it.name ?? ''), q: String(it.q ?? it.qty ?? it.amount ?? ''), kcal: num(it.kcal ?? it.calories) };
+    return null;
+  }).filter(it => it && it.n).slice(0, 30) : [];
+
+  return {
+    name: String(lower.name || lower.title || lower.description || 'Meal').slice(0, 80),
+    meal, at, nut, items,
+  };
+}
+
+/* ---------- Rendering: log ---------- */
+function entriesForDay(key) {
+  return state.entries.filter(e => e.at.slice(0, 10) === key).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+function renderLog() {
+  const t = todayKey();
+  const label = currentDay === t ? 'Today'
+    : currentDay === shiftDay(t, -1) ? 'Yesterday'
+    : new Date(currentDay + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('#day-label').textContent = label;
+  $('#next-day').disabled = currentDay >= t;
+
+  const list = entriesForDay(currentDay);
+  const tot = Object.fromEntries(NUTRIENTS.map(n => [n.key, 0]));
+  for (const e of list) for (const k in e.nut) if (k in tot) tot[k] += e.nut[k];
+
+  // Calorie ring
+  const goal = state.goals.kcal || 1;
+  const pct = tot.kcal / goal;
+  const arc = $('#kcal-arc');
+  const C = 2 * Math.PI * 52;
+  arc.style.strokeDasharray = C;
+  arc.style.strokeDashoffset = C * (1 - Math.min(pct, 1));
+  arc.classList.toggle('over', pct > 1.05);
+  $('#kcal-total').textContent = fmt(tot.kcal);
+  const left = goal - tot.kcal;
+  $('#kcal-goal').innerHTML = left >= 0 ? `${fmt(left)} left<br>of ${fmt(goal)}` : `${fmt(-left)} over<br>of ${fmt(goal)}`;
+
+  // Macro bars
+  const colors = { p: 'var(--p)', c: 'var(--c)', f: 'var(--f)' };
+  $('#macro-bars').innerHTML = ['p', 'c', 'f'].map(k => {
+    const n = NUT_BY_KEY[k], g = state.goals[k] || 1;
+    const w = Math.min(100, (tot[k] / g) * 100);
+    return `<div class="macro"><div class="lbl"><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(g)} ${n.unit}</span></div>
+      <div class="bar"><i style="width:${w}%;background:${colors[k]}"></i></div></div>`;
+  }).join('');
+
+  // Other nutrients
+  $('#micro-list').innerHTML = ['fib', 'sug', 'sf', 'na'].map(k => {
+    const n = NUT_BY_KEY[k];
+    return `<div><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(state.goals[k])} ${n.unit}</span></div>`;
+  }).join('');
+
+  // Entries
+  $('#entries').innerHTML = list.map(e => {
+    const time = new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    return `<li class="entry" data-id="${e.id}">
+      <div class="main">
+        <div class="name">${esc(e.name)}</div>
+        <div class="meta">${esc(e.meal)} · ${time} · P ${fmt(e.nut.p || 0)} · C ${fmt(e.nut.c || 0)} · F ${fmt(e.nut.f || 0)}</div>
+      </div>
+      <div class="kcal">${fmt(e.nut.kcal || 0)} <small>kcal</small></div>
+    </li>`;
+  }).join('');
+  $('#empty-msg').style.display = list.length ? 'none' : 'block';
+}
+
+/* ---------- Views ---------- */
+function showView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === name));
+  if (name !== 'scan') stopCamera();
+  if (name === 'log') renderLog();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Entry dialog ---------- */
+const dialog = $('#entry-dialog');
+const form = $('#entry-form');
+
+$('#nutrient-fields').innerHTML = NUTRIENTS.map(n =>
+  `<label>${n.label} (${n.unit})<input name="${n.key}" type="number" inputmode="decimal" min="0" step="any"></label>`
+).join('');
+
+function openDialog(entry, { isNew, srcHash = null } = {}) {
+  editingId = isNew ? null : entry.id;
+  pendingSrcHash = srcHash;
+  pendingItems = entry.items || [];
+  $('#dialog-title').textContent = isNew ? 'Add meal' : 'Edit meal';
+  form.name.value = entry.name;
+  form.meal.value = entry.meal;
+  form.at.value = entry.at;
+  for (const n of NUTRIENTS) form[n.key].value = entry.nut[n.key] != null ? Math.round(entry.nut[n.key] * 10) / 10 : '';
+
+  const items = pendingItems;
+  $('#items-preview').innerHTML = items.length
+    ? `<h3>Items</h3><ul>${items.map(i => `<li>${esc(i.n)}${i.q ? ` — ${esc(i.q)}` : ''}${isFinite(i.kcal) && i.kcal != null ? ` (${fmt(i.kcal)} kcal)` : ''}</li>`).join('')}</ul>`
+    : '';
+
+  // delete button only for existing entries
+  const end = form.querySelector('.row.end');
+  end.querySelector('.delete-link')?.remove();
+  if (!isNew) {
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'delete-link';
+    del.textContent = 'Delete';
+    del.onclick = () => {
+      if (!confirm('Delete this meal?')) return;
+      state.entries = state.entries.filter(e => e.id !== editingId);
+      save(); dialog.close(); renderLog(); toast('Deleted');
+    };
+    end.prepend(del);
+  }
+  dialog.showModal();
+}
+
+form.addEventListener('submit', ev => {
+  if (ev.submitter?.value !== 'save') return;
+  const nut = {};
+  for (const n of NUTRIENTS) {
+    const v = num(form[n.key].value);
+    if (!isNaN(v)) nut[n.key] = Math.max(0, v);
+  }
+  const data = {
+    name: form.name.value.trim() || 'Meal',
+    meal: form.meal.value,
+    at: form.at.value,
+    nut,
+    items: pendingItems || [],
+  };
+  if (editingId) {
+    const e = state.entries.find(x => x.id === editingId);
+    Object.assign(e, data);
+    toast('Saved');
+  } else {
+    state.entries.push({ id: uid(), src: pendingSrcHash, ...data });
+    toast(`Logged ${fmt(nut.kcal || 0)} kcal`);
+  }
+  save();
+  currentDay = data.at.slice(0, 10);
+  showView('log');
+});
+
+$('#entries').addEventListener('click', ev => {
+  const li = ev.target.closest('.entry');
+  if (!li) return;
+  const e = state.entries.find(x => x.id === li.dataset.id);
+  if (e) openDialog(e, { isNew: false });
+});
+
+/* ---------- Handling scanned data ---------- */
+let handling = false;
+function handleScanText(text) {
+  if (handling) return false;
+  let meals;
+  try { meals = parsePayload(text); }
+  catch (err) { setStatus(err.message, true); return false; }
+
+  handling = true;
+  stopCamera();
+  const srcHash = hashStr(text.trim());
+  const dup = state.entries.find(e => e.src === srcHash);
+  if (dup && !confirm(`You already logged "${dup.name}" from this code. Log it again?`)) {
+    handling = false;
+    setStatus('Skipped: already logged.');
+    return true;
+  }
+
+  const now = new Date();
+  if (meals.length === 1) {
+    const m = meals[0];
+    const at = m.at || now;
+    openDialog({ name: m.name, meal: m.meal || guessMeal(at), at: localDateTime(at), nut: m.nut, items: m.items }, { isNew: true, srcHash });
+  } else {
+    // Several meals in one code: log them all directly.
+    for (const m of meals) {
+      const at = m.at || now;
+      state.entries.push({ id: uid(), src: srcHash, name: m.name, meal: m.meal || guessMeal(at), at: localDateTime(at), nut: m.nut, items: m.items });
+    }
+    save();
+    currentDay = localDateTime(meals[0].at || now).slice(0, 10);
+    showView('log');
+    toast(`Logged ${meals.length} meals`);
+  }
+  setStatus('');
+  handling = false;
+  return true;
+}
+
+function setStatus(msg, isErr = false) {
+  const s = $('#scan-status');
+  s.textContent = msg;
+  s.classList.toggle('err', isErr);
+}
+
+/* ---------- Camera scanning ---------- */
+const video = $('#video');
+let stream = null;
+let scanTimer = null;
+let detector = null;
+const work = document.createElement('canvas');
+const wctx = work.getContext('2d', { willReadFrequently: true });
+
+async function getDetector() {
+  if (detector !== null) return detector;
+  detector = false;
+  try {
+    if ('BarcodeDetector' in window) {
+      const formats = await BarcodeDetector.getSupportedFormats();
+      if (formats.includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] });
+    }
+  } catch (_) { detector = false; }
+  return detector;
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setStatus('Camera not available here. Use "From image" or paste the data.', true);
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } },
+      audio: false,
+    });
+  } catch (err) {
+    setStatus(err.name === 'NotAllowedError'
+      ? 'Camera permission denied. Allow it in your browser settings, or use "From image".'
+      : 'Could not start the camera: ' + err.message, true);
+    return;
+  }
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  $('#video-wrap').classList.add('live');
+  $('#cam-toggle').textContent = 'Stop camera';
+  setStatus('Point at the QR code…');
+  await getDetector();
+  scanTimer = setInterval(scanFrame, 200);
+}
+
+function stopCamera() {
+  clearInterval(scanTimer);
+  scanTimer = null;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  video.srcObject = null;
+  $('#video-wrap').classList.remove('live');
+  $('#cam-toggle').textContent = 'Start camera';
+}
+
+let scanning = false;
+async function scanFrame() {
+  if (scanning || !stream || video.readyState < 2) return;
+  scanning = true;
+  try {
+    let text = null;
+    if (detector) {
+      const codes = await detector.detect(video);
+      if (codes.length) text = codes[0].rawValue;
+    } else {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const scale = Math.min(1, 800 / Math.max(vw, vh));
+      work.width = Math.round(vw * scale);
+      work.height = Math.round(vh * scale);
+      wctx.drawImage(video, 0, 0, work.width, work.height);
+      const img = wctx.getImageData(0, 0, work.width, work.height);
+      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+      if (code) text = code.data;
+    }
+    if (text) {
+      if (navigator.vibrate) navigator.vibrate(60);
+      handleScanText(text);
+    }
+  } catch (_) { /* keep scanning */ }
+  scanning = false;
+}
+
+$('#cam-toggle').addEventListener('click', () => (stream ? stopCamera() : startCamera()));
+
+/* ---------- Decode from image file ---------- */
+async function decodeImageFile(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const det = await getDetector();
+    if (det) {
+      try {
+        const codes = await det.detect(img);
+        if (codes.length) return codes[0].rawValue;
+      } catch (_) { /* fall through to jsQR */ }
+    }
+    const max = Math.max(img.naturalWidth, img.naturalHeight);
+    for (const target of [1000, 1600, 600, max]) {
+      const scale = Math.min(1, target / max);
+      work.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      work.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      wctx.fillStyle = '#fff';
+      wctx.fillRect(0, 0, work.width, work.height);
+      wctx.drawImage(img, 0, 0, work.width, work.height);
+      const data = wctx.getImageData(0, 0, work.width, work.height);
+      const code = jsQR(data.data, data.width, data.height, { inversionAttempts: 'attemptBoth' });
+      if (code) return code.data;
+    }
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+$('#file-input').addEventListener('change', async ev => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  setStatus('Reading image…');
+  try {
+    const text = await decodeImageFile(file);
+    if (!text) { setStatus('No QR code found in that image. Try cropping closer to the code.', true); return; }
+    handleScanText(text);
+  } catch (err) {
+    setStatus('Could not read that image.', true);
+  }
+});
+
+$('#paste-btn').addEventListener('click', () => {
+  const text = $('#paste-input').value;
+  if (!text.trim()) return;
+  if (handleScanText(text)) $('#paste-input').value = '';
+});
+
+/* ---------- Settings ---------- */
+function renderGoals() {
+  $('#goals-form').innerHTML = NUTRIENTS.map(n =>
+    `<label>${n.label} (${n.unit})<input name="${n.key}" type="number" inputmode="decimal" min="0" step="any" value="${state.goals[n.key]}"></label>`
+  ).join('');
+}
+$('#goals-form').addEventListener('change', ev => {
+  const v = num(ev.target.value);
+  if (!isNaN(v) && v > 0) { state.goals[ev.target.name] = v; save(); toast('Goal updated'); }
+  else ev.target.value = state.goals[ev.target.name];
+});
+
+$('#prompt-text').textContent = CLAUDE_PROMPT;
+$('#copy-prompt').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast('Prompt copied'); }
+  catch (_) {
+    const r = document.createRange(); r.selectNodeContents($('#prompt-text'));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    toast('Select and copy the text above');
+  }
+});
+
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#export-json').addEventListener('click', () => {
+  download(`nutriscan-backup-${todayKey()}.json`, JSON.stringify(state, null, 2), 'application/json');
+});
+$('#export-csv').addEventListener('click', () => {
+  const head = ['date', 'time', 'meal', 'name', ...NUTRIENTS.map(n => `${n.key}_${n.unit}`)];
+  const q = v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v;
+  const rows = [...state.entries].sort((a, b) => a.at.localeCompare(b.at)).map(e =>
+    [e.at.slice(0, 10), e.at.slice(11, 16), e.meal, e.name, ...NUTRIENTS.map(n => e.nut[n.key] ?? '')].map(v => q(String(v))).join(','));
+  download(`nutriscan-${todayKey()}.csv`, [head.join(','), ...rows].join('\n'), 'text/csv');
+});
+$('#import-file').addEventListener('change', async ev => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.entries)) throw new Error();
+    const ids = new Set(state.entries.map(e => e.id));
+    const fresh = data.entries.filter(e => e && e.id && e.at && e.nut && !ids.has(e.id));
+    state.entries.push(...fresh);
+    if (data.goals) state.goals = { ...state.goals, ...data.goals };
+    save(); renderGoals(); renderLog();
+    toast(`Imported ${fresh.length} meals`);
+  } catch (_) {
+    toast('That file is not a NutriScan backup');
+  }
+});
+$('#clear-all').addEventListener('click', () => {
+  if (!confirm('Delete ALL logged meals and goals from this device? This cannot be undone.')) return;
+  state = { entries: [], goals: defaultGoals() };
+  save(); renderGoals(); renderLog(); toast('All data deleted');
+});
+
+/* ---------- Navigation ---------- */
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showView(t.dataset.view)));
+$('#prev-day').addEventListener('click', () => { currentDay = shiftDay(currentDay, -1); renderLog(); });
+$('#next-day').addEventListener('click', () => { if (currentDay < todayKey()) { currentDay = shiftDay(currentDay, 1); renderLog(); } });
+$('#day-label').addEventListener('click', () => { currentDay = todayKey(); renderLog(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
+
+/* ---------- Init ---------- */
+renderGoals();
+renderLog();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
