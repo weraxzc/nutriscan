@@ -15,6 +15,7 @@ const NUTRIENTS = [
 const NUT_BY_KEY = Object.fromEntries(NUTRIENTS.map(n => [n.key, n]));
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 const STORE_KEY = 'nutriscan.v1';
+const GOALS_SINCE_START = '0000-01-01';
 
 const CLAUDE_PROMPT = `You are my nutrition logger. Whenever I describe something I ate, estimate its nutrition and give me a QR code for my NutriScan app.
 
@@ -42,13 +43,38 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (s && Array.isArray(s.entries)) {
       s.goals = { ...defaultGoals(), ...(s.goals || {}) };
+      // Goal history: [{ from: 'YYYY-MM-DD', goals }], oldest first. Older saves had only one set of
+      // goals; treat it as having applied since the beginning.
+      s.goalHistory = Array.isArray(s.goalHistory) && s.goalHistory.length
+        ? s.goalHistory.filter(h => h && h.from && h.goals).sort((a, b) => a.from.localeCompare(b.from))
+        : [{ from: GOALS_SINCE_START, goals: { ...s.goals } }];
       return s;
     }
   } catch (_) { /* ignore */ }
-  return { entries: [], goals: defaultGoals() };
+  return { entries: [], goals: defaultGoals(), goalHistory: [{ from: GOALS_SINCE_START, goals: defaultGoals() }] };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 function defaultGoals() { return Object.fromEntries(NUTRIENTS.map(n => [n.key, n.goal])); }
+
+/** Goals that were in effect on a given day (YYYY-MM-DD). */
+function goalsFor(day) {
+  const h = state.goalHistory;
+  let found = h[0];
+  for (const entry of h) if (entry.from <= day) found = entry;
+  return { ...defaultGoals(), ...(found ? found.goals : state.goals) };
+}
+
+/** Change the current goals. The change applies from today on; earlier days keep their goals. */
+function setGoals(patch) {
+  state.goals = { ...state.goals, ...patch };
+  const t = todayKey();
+  const h = state.goalHistory.filter(e => e.from !== t);
+  const before = h.filter(e => e.from < t).pop();
+  // Only record a new entry if today's goals differ from the ones before today.
+  if (!before || JSON.stringify(before.goals) !== JSON.stringify(state.goals)) h.push({ from: t, goals: { ...state.goals } });
+  state.goalHistory = h.sort((a, b) => a.from.localeCompare(b.from));
+  save();
+}
 
 /* ---------- Helpers ---------- */
 const $ = sel => document.querySelector(sel);
@@ -167,8 +193,10 @@ function renderLog() {
   const tot = Object.fromEntries(NUTRIENTS.map(n => [n.key, 0]));
   for (const e of list) for (const k in e.nut) if (k in tot) tot[k] += e.nut[k];
 
+  const goals = goalsFor(currentDay);
+
   // Calorie ring
-  const goal = state.goals.kcal || 1;
+  const goal = goals.kcal || 1;
   const pct = tot.kcal / goal;
   const arc = $('#kcal-arc');
   const C = 2 * Math.PI * 52;
@@ -182,7 +210,7 @@ function renderLog() {
   // Macro bars
   const colors = { p: 'var(--p)', c: 'var(--c)', f: 'var(--f)' };
   $('#macro-bars').innerHTML = ['p', 'c', 'f'].map(k => {
-    const n = NUT_BY_KEY[k], g = state.goals[k] || 1;
+    const n = NUT_BY_KEY[k], g = goals[k] || 1;
     const w = Math.min(100, (tot[k] / g) * 100);
     return `<div class="macro"><div class="lbl"><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(g)} ${n.unit}</span></div>
       <div class="bar"><i style="width:${w}%;background:${colors[k]}"></i></div></div>`;
@@ -191,7 +219,7 @@ function renderLog() {
   // Other nutrients
   $('#micro-list').innerHTML = ['fib', 'sug', 'sf', 'na'].map(k => {
     const n = NUT_BY_KEY[k];
-    return `<div><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(state.goals[k])} ${n.unit}</span></div>`;
+    return `<div><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(goals[k])} ${n.unit}</span></div>`;
   }).join('');
 
   // Entries
@@ -482,7 +510,7 @@ function renderGoals() {
 }
 $('#goals-form').addEventListener('change', ev => {
   const v = num(ev.target.value);
-  if (!isNaN(v) && v > 0) { state.goals[ev.target.name] = v; save(); toast('Goal updated'); }
+  if (!isNaN(v) && v > 0) { setGoals({ [ev.target.name]: v }); toast('Goal updated from today on'); }
   else ev.target.value = state.goals[ev.target.name];
 });
 
@@ -525,7 +553,14 @@ $('#import-file').addEventListener('change', async ev => {
     const ids = new Set(state.entries.map(e => e.id));
     const fresh = data.entries.filter(e => e && e.id && e.at && e.nut && !ids.has(e.id));
     state.entries.push(...fresh);
-    if (data.goals) state.goals = { ...state.goals, ...data.goals };
+    if (Array.isArray(data.goalHistory)) {
+      // Add goal periods from the backup for start dates this device doesn't have.
+      const have = new Set(state.goalHistory.map(h => h.from));
+      const add = data.goalHistory.filter(h => h && h.from && h.goals && !have.has(h.from));
+      state.goalHistory = [...state.goalHistory, ...add].sort((a, b) => a.from.localeCompare(b.from));
+    } else if (data.goals) {
+      setGoals(data.goals);
+    }
     if (data.profile) { Object.assign(state.profile, data.profile); }
     save(); renderGoals(); renderLog();
     toast(`Imported ${fresh.length} meals`);

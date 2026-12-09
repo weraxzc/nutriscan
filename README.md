@@ -7,6 +7,7 @@ Claude estimates the nutrition and gives you a QR code, and NutriScan scans it i
 - Works offline after the first load. Installable to the home screen (PWA).
 - Scan with the camera, from a screenshot/image, or paste the JSON.
 - Daily totals vs. goals, day-by-day history, edit/delete, JSON backup, CSV export.
+- Goals are dated: a change applies from that day on, and past days keep the goals they had.
 - Goal calculator (Settings → Daily goals → "Calculate from my body stats"): BMR (Mifflin-St Jeor) × activity level = TDEE, adjusted for your
   weight goal (−1,000 to +500 kcal/day), split into protein/carbs/fat by a chosen macro split.
   Fiber is set at 14 g per 1,000 kcal. Warns if the target drops below 1,500 (male) / 1,200 (female) kcal.

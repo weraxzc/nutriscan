@@ -1,6 +1,6 @@
 'use strict';
 /* Goal calculator: BMR (Mifflin-St Jeor) x activity = TDEE, adjusted for weight goal, split into macros.
-   Uses globals from app.js: state, save, renderGoals, renderLog, showView, toast, $, fmt. */
+   Uses globals from app.js: state, save, setGoals, renderGoals, renderLog, showView, toast, $, fmt. */
 
 const ACTIVITY = [
   { id: 'sedentary', label: 'Sedentary (desk job, little exercise)', factor: 1.2 },
@@ -161,11 +161,10 @@ function calcGoals(pr) {
 
   $('#c-apply').addEventListener('click', () => {
     const r = calcGoals(pr);
-    Object.assign(state.goals, { kcal: r.target, p: r.grams.p, c: r.grams.c, f: r.grams.f, fib: r.fiber });
-    save();
+    setGoals({ kcal: r.target, p: r.grams.p, c: r.grams.c, f: r.grams.f, fib: r.fiber });
     renderGoals();
     renderLog();
-    toast(`Goals set: ${fmt(r.target)} kcal/day`);
+    toast(`Goals set from today: ${fmt(r.target)} kcal/day`);
     closeCalc();
   });
 
