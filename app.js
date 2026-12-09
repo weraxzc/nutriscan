@@ -259,7 +259,7 @@ function openDialog(entry, { isNew, srcHash = null } = {}) {
   editingId = isNew ? null : entry.id;
   pendingSrcHash = srcHash;
   pendingItems = entry.items || [];
-  $('#dialog-title').textContent = isNew ? 'Add meal' : 'Edit meal';
+  dialogIsNew = isNew;
   form.name.value = entry.name;
   form.meal.value = entry.meal;
   form.at.value = entry.at;
@@ -285,8 +285,20 @@ function openDialog(entry, { isNew, srcHash = null } = {}) {
     };
     end.prepend(del);
   }
+  updateDialogTitle();
   dialog.showModal();
 }
+
+let dialogIsNew = true;
+// Title shows which day the meal goes to, e.g. "Add meal · Yesterday".
+function updateDialogTitle() {
+  const day = (form.at.value || '').slice(0, 10);
+  const t = todayKey();
+  const label = !day || day === t ? '' : day === shiftDay(t, -1) ? 'Yesterday'
+    : new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('#dialog-title').textContent = (dialogIsNew ? 'Add meal' : 'Edit meal') + (label ? ` · ${label}` : '');
+}
+form.at.addEventListener('input', updateDialogTitle);
 
 form.addEventListener('submit', ev => {
   if (ev.submitter?.value !== 'save') return;
@@ -340,7 +352,7 @@ function handleScanText(text, onError = msg => setStatus(msg, true)) {
     return true;
   }
 
-  const now = new Date();
+  const now = defaultMealTime();
   if (meals.length === 1) {
     const m = meals[0];
     const at = m.at || now;
@@ -359,6 +371,19 @@ function handleScanText(text, onError = msg => setStatus(msg, true)) {
   setStatus('');
   handling = false;
   return true;
+}
+
+/**
+ * When a scanned/pasted meal has no time: use now, unless the Log is showing a past day,
+ * in which case use that day at the current clock time. Between midnight and 4 AM that would
+ * put it in the small hours, so use 9 PM instead (logging last night's dinner late).
+ */
+function defaultMealTime() {
+  const now = new Date();
+  if (currentDay >= todayKey()) return now;
+  const [y, m, d] = currentDay.split('-').map(Number);
+  const lateNight = now.getHours() < 4;
+  return new Date(y, m - 1, d, lateNight ? 21 : now.getHours(), lateNight ? 0 : now.getMinutes());
 }
 
 function setStatus(msg, isErr = false) {
