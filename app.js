@@ -27,7 +27,7 @@ For each meal:
    Add "at":"YYYY-MM-DDTHH:MM" only if I tell you when I ate. Leave out "meal" if unclear.
    Keep it short: at most 8 items and short item names, so the QR code stays easy to scan.
 3. Generate a QR code image that encodes that exact JSON string (for example with Python's qrcode library, or an HTML artifact). Use error correction level M and a white margin.
-4. Show the JSON as plain text under the QR code, so I can paste it if scanning fails.
+4. Under the QR code, put the same JSON in a code block, so I can copy it with one tap and paste it into the app.
 
 If I correct you ("it was a large portion"), give me a new QR code.`;
 
@@ -116,13 +116,14 @@ function toast(msg) {
 // Accepts: a meal object, an array of meals, or {"meals":[...]}. Lenient about key names.
 function parsePayload(text) {
   text = String(text).trim();
-  // Allow an optional prefix such as "NUTRI:" and stray code fences.
-  text = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
+  // Tolerate text around the JSON (code fences, "Here's your meal:", etc.):
+  // take everything from the first { or [ to the last } or ].
   const start = text.search(/[\[{]/);
-  if (start < 0) throw new Error('No meal data found in this code.');
+  const end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'));
+  if (start < 0 || end < start) throw new Error('No meal data found.');
   let data;
-  try { data = JSON.parse(text.slice(start)); }
-  catch (_) { throw new Error('This code does not contain valid meal data.'); }
+  try { data = JSON.parse(text.slice(start, end + 1)); }
+  catch (_) { throw new Error("That doesn't look like valid meal data."); }
 
   let list = Array.isArray(data) ? data : Array.isArray(data.meals) ? data.meals : [data];
   const meals = list.map(normalizeMeal).filter(Boolean);
@@ -323,11 +324,11 @@ $('#entries').addEventListener('click', ev => {
 
 /* ---------- Handling scanned data ---------- */
 let handling = false;
-function handleScanText(text) {
+function handleScanText(text, onError = msg => setStatus(msg, true)) {
   if (handling) return false;
   let meals;
   try { meals = parsePayload(text); }
-  catch (err) { setStatus(err.message, true); return false; }
+  catch (err) { onError(err.message); return false; }
 
   handling = true;
   stopCamera();
@@ -494,6 +495,33 @@ $('#file-input').addEventListener('change', async ev => {
   } catch (err) {
     setStatus('Could not read that image.', true);
   }
+});
+
+/* ---------- Paste meal from clipboard (Log screen) ---------- */
+function openPasteFallback(msg) {
+  showView('scan');
+  const box = $('#paste-input');
+  box.closest('details').open = true;
+  box.focus();
+  toast(msg);
+}
+$('#paste-meal').addEventListener('click', async () => {
+  if (!navigator.clipboard?.readText) {
+    openPasteFallback('Paste the meal data here');
+    return;
+  }
+  let text;
+  try { text = await navigator.clipboard.readText(); }
+  catch (_) {
+    // Permission refused or the paste prompt was dismissed.
+    openPasteFallback("Couldn't read the clipboard. Paste the meal data here.");
+    return;
+  }
+  if (!text || !text.trim()) {
+    toast('Clipboard is empty. In Claude, tap copy on the meal data first.');
+    return;
+  }
+  handleScanText(text, msg => toast(`${msg} Copy the code block from Claude and try again.`));
 });
 
 $('#paste-btn').addEventListener('click', () => {

@@ -5,7 +5,7 @@ Claude estimates the nutrition and gives you a QR code, and NutriScan scans it i
 
 - No backend and no account. Data is stored on the device (localStorage).
 - Works offline after the first load. Installable to the home screen (PWA).
-- Scan with the camera, from a screenshot/image, or paste the JSON.
+- Add meals with one-tap **Paste meal** (from the clipboard), by scanning with the camera, or from a screenshot.
 - Daily totals vs. goals, day-by-day history, edit/delete, JSON backup, CSV export.
 - Goals are dated: a change applies from that day on, and past days keep the goals they had.
 - Goal calculator (Settings → Daily goals → "Calculate from my body stats"): BMR (Mifflin-St Jeor) × activity level = TDEE, adjusted for your
@@ -17,7 +17,8 @@ Claude estimates the nutrition and gives you a QR code, and NutriScan scans it i
 1. In NutriScan, open **Settings → Prompt for Claude → Copy prompt**, and paste it into a Claude chat.
 2. Tell Claude what you ate ("two eggs, toast with butter, black coffee").
 3. Claude replies with a QR code + the same data as text.
-4. In NutriScan, tap **Scan**. If the QR code is on the same phone, screenshot it and use **From image**.
+4. Same phone: tap **copy** on Claude's code block, then **Paste meal** on the Log screen.
+   Other screen (e.g. laptop): tap **Scan** and point the camera at the QR code.
 5. Check the numbers and tap **Save**.
 
 ## QR payload format (v1)
