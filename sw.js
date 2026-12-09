@@ -1,6 +1,6 @@
 // Offline cache. Bump VERSION when you change any app file.
-const VERSION = 'nutriscan-v1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vendor/jsQR.js', 'manifest.webmanifest', 'icon.svg'];
+const VERSION = 'nutriscan-v2';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'calculator.js', 'vendor/jsQR.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

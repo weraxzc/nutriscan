@@ -75,6 +75,78 @@
 
     <!-- SETTINGS -->
     <section id="view-settings" class="view">
+      <div class="card calc" id="calc">
+        <h2>Calculate my goals</h2>
+        <p class="hint calc-intro">Your daily burn (TDEE) is your resting rate (BMR) times your activity level. Your calorie target adjusts that for your weight goal, then splits it into protein, carbs and fat.</p>
+
+        <div class="calc-summary">
+          <div>
+            <div class="calc-label">Daily calorie target</div>
+            <div class="calc-target"><span id="c-target">0</span> kcal <span class="pill" id="c-delta"></span></div>
+            <div class="calc-pace" id="c-pace"></div>
+          </div>
+          <div class="calc-stats">
+            <div><div class="calc-label">TDEE (maintenance)</div><b id="c-tdee">0</b> kcal</div>
+            <div><div class="calc-label">BMR (resting)</div><b id="c-bmr">0</b> kcal</div>
+          </div>
+        </div>
+        <p class="calc-warn" id="c-warn"></p>
+
+        <div class="calc-grid">
+          <div>
+            <div class="calc-label">Biological sex</div>
+            <div class="seg" data-field="sex">
+              <button type="button" data-v="male">Male</button><button type="button" data-v="female">Female</button>
+            </div>
+          </div>
+          <div>
+            <div class="calc-label">Units</div>
+            <div class="seg" data-field="units">
+              <button type="button" data-v="metric">Metric (kg, cm)</button><button type="button" data-v="imperial">Imperial (lb, in)</button>
+            </div>
+          </div>
+          <label class="slider">
+            <span class="calc-label">Age</span>
+            <input type="range" id="c-age" min="15" max="90" step="1">
+            <output id="c-age-out"></output>
+          </label>
+          <label class="slider">
+            <span class="calc-label">Weight</span>
+            <input type="range" id="c-weight" step="1">
+            <output id="c-weight-out"></output>
+          </label>
+          <label class="slider">
+            <span class="calc-label">Height</span>
+            <input type="range" id="c-height" step="1">
+            <output id="c-height-out"></output>
+          </label>
+          <label>
+            <span class="calc-label">Macro split</span>
+            <select id="c-split"></select>
+          </label>
+          <label>
+            <span class="calc-label">Activity level</span>
+            <select id="c-activity"></select>
+          </label>
+          <label>
+            <span class="calc-label">Weight goal</span>
+            <select id="c-goal"></select>
+          </label>
+        </div>
+
+        <div class="calc-label calc-section">Macro budget</div>
+        <div class="calc-macros">
+          <div class="donut-wrap">
+            <svg viewBox="0 0 120 120" id="c-donut" aria-hidden="true"></svg>
+            <div class="donut-center"><span class="calc-label">Target</span><b id="c-donut-kcal">0</b></div>
+          </div>
+          <ul class="legend" id="c-legend"></ul>
+        </div>
+
+        <button id="c-apply" class="btn primary block">Use these as my daily goals</button>
+        <p class="hint">Sets calories, protein, carbs, fat and fiber (14 g per 1,000 kcal). These are estimates, not medical advice.</p>
+      </div>
+
       <div class="card">
         <h2>Daily goals</h2>
         <form id="goals-form" class="goals"></form>
@@ -132,5 +204,6 @@
 
   <script src="vendor/jsQR.js"></script>
   <script src="app.js"></script>
+  <script src="calculator.js"></script>
 </body>
 </html>

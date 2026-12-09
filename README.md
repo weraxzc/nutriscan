@@ -7,6 +7,9 @@ Claude estimates the nutrition and gives you a QR code, and NutriScan scans it i
 - Works offline after the first load. Installable to the home screen (PWA).
 - Scan with the camera, from a screenshot/image, or paste the JSON.
 - Daily totals vs. goals, day-by-day history, edit/delete, JSON backup, CSV export.
+- Goal calculator in Settings: BMR (Mifflin-St Jeor) × activity level = TDEE, adjusted for your
+  weight goal (−1,000 to +500 kcal/day), split into protein/carbs/fat by a chosen macro split.
+  Fiber is set at 14 g per 1,000 kcal. Warns if the target drops below 1,500 (male) / 1,200 (female) kcal.
 
 ## Workflow
 
@@ -56,5 +59,6 @@ When you change app files, bump `VERSION` in `sw.js` so phones pick up the updat
 ## Files
 
 - `index.html`, `style.css`, `app.js`: the app
+- `calculator.js`: the goal calculator
 - `sw.js`, `manifest.webmanifest`, `icon.svg`: offline + install support
 - `vendor/jsQR.js`: QR decoder ([jsQR](https://github.com/cozmo/jsQR) 1.4.0, Apache-2.0), used when the browser has no built-in `BarcodeDetector` (e.g. iPhone)

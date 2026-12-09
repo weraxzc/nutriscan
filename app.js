@@ -525,6 +525,7 @@ $('#import-file').addEventListener('change', async ev => {
     const fresh = data.entries.filter(e => e && e.id && e.at && e.nut && !ids.has(e.id));
     state.entries.push(...fresh);
     if (data.goals) state.goals = { ...state.goals, ...data.goals };
+    if (data.profile) { Object.assign(state.profile, data.profile); }
     save(); renderGoals(); renderLog();
     toast(`Imported ${fresh.length} meals`);
   } catch (_) {
@@ -533,8 +534,8 @@ $('#import-file').addEventListener('change', async ev => {
 });
 $('#clear-all').addEventListener('click', () => {
   if (!confirm('Delete ALL logged meals and goals from this device? This cannot be undone.')) return;
-  state = { entries: [], goals: defaultGoals() };
-  save(); renderGoals(); renderLog(); toast('All data deleted');
+  localStorage.removeItem(STORE_KEY);
+  location.reload();
 });
 
 /* ---------- Navigation ---------- */
