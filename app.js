@@ -202,11 +202,8 @@ function renderLog() {
   // Calorie ring
   const goal = goals.kcal || 1;
   const pct = tot.kcal / goal;
-  const arc = $('#kcal-arc');
-  const C = 2 * Math.PI * 52;
-  arc.style.strokeDasharray = C;
-  arc.style.strokeDashoffset = C * (1 - Math.min(pct, 1));
   $('.kcal-ring').classList.toggle('full', pct >= 1);
+  drawRing($('#kcal-svg'), pct);
   $('#kcal-total').textContent = fmt(tot.kcal);
   const left = goal - tot.kcal;
   $('#kcal-goal').innerHTML = left >= 0 ? `${fmt(left)} left<br>of ${fmt(goal)}` : `${fmt(-left)} over<br>of ${fmt(goal)}`;
@@ -240,6 +237,77 @@ function renderLog() {
     </li>`;
   }).join('');
   $('#empty-msg').style.display = list.length ? 'none' : 'block';
+}
+
+/* ---------- Calorie ring ----------
+   Activity-ring style: past 100% the ring keeps going for another lap, and the tip
+   casts a shadow on the ring below so you can see how far over you are.
+   The SVG is rotated -90deg in CSS, so angle 0 here is the top of the ring. */
+const RING = { c: 60, r: 52, w: 12 };
+
+function parseHex(str) {
+  const m = String(str).trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+function mixWhite(rgb, t) {
+  return `rgb(${rgb.map(v => Math.round(v + (255 - v) * t)).join(',')})`;
+}
+
+function drawRing(svg, pct) {
+  const { c, r, w } = RING;
+  const C = 2 * Math.PI * r;
+  const pt = a => [c + r * Math.cos(a), c + r * Math.sin(a)];
+  const f2 = n => n.toFixed(2);
+  let html = `<circle cx="${c}" cy="${c}" r="${r}" class="ring-bg"/>`;
+  let sweepLen = 0, lap = false;
+
+  if (pct > 0 && pct <= 1) {
+    sweepLen = C * pct;
+    html += `<circle cx="${c}" cy="${c}" r="${r}" class="ring-fg sweep" stroke-dasharray="${sweepLen} ${C}"/>`;
+  } else if (pct > 1) {
+    lap = true;
+    let frac = pct % 1;
+    if (frac < 0.005) frac = 1;
+    const end = 2 * Math.PI * frac;
+    sweepLen = C * frac;
+    // Ring color comes from CSS (accent, or the amber/green glow when the goal is reached).
+    const base = parseHex(getComputedStyle(svg).getPropertyValue(
+      svg.closest('.full') ? '--glow' : '--accent')) || [15, 118, 110];
+    const [tx, ty] = pt(end);
+    const dx = -Math.sin(end) * 2, dy = Math.cos(end) * 2;   // shadow falls ahead of the tip
+    const ro = r + w / 2, ri = r - w / 2;
+    // Second lap drawn as short segments fading from the ring color to a brighter tint at the tip.
+    const n = Math.max(8, Math.ceil(frac * 120));
+    let segs = '';
+    for (let i = 0; i < n; i++) {
+      const a0 = end * i / n, a1 = Math.min(end, end * (i + 1) / n + 0.01);
+      const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+      segs += `<path d="M${f2(x0)},${f2(y0)}A${r},${r} 0 0,1 ${f2(x1)},${f2(y1)}" stroke="${mixWhite(base, 0.35 * (i + 1) / n)}"/>`;
+    }
+    html += `<circle cx="${c}" cy="${c}" r="${r}" class="ring-fg"/>
+      <defs>
+        <filter id="tip-shadow" x="-1" y="-1" width="3" height="3">
+          <feDropShadow dx="${f2(dx)}" dy="${f2(dy)}" stdDeviation="1.8" flood-color="#000" flood-opacity=".5"/>
+        </filter>
+        <clipPath id="ring-clip"><path clip-rule="evenodd" d="M${c - ro},${c}a${ro},${ro} 0 1,0 ${2 * ro},0a${ro},${ro} 0 1,0 ${-2 * ro},0Z M${c - ri},${c}a${ri},${ri} 0 1,0 ${2 * ri},0a${ri},${ri} 0 1,0 ${-2 * ri},0Z"/></clipPath>
+        <mask id="lap-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+          <circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#fff" stroke-width="${w + 4}" stroke-dasharray="${sweepLen + 1} ${C}" class="sweep"/>
+        </mask>
+      </defs>
+      <g clip-path="url(#ring-clip)" class="tip"><circle cx="${f2(tx)}" cy="${f2(ty)}" r="${w / 2}" fill="${mixWhite(base, 0.35)}" filter="url(#tip-shadow)"/></g>
+      <g mask="url(#lap-mask)" fill="none" stroke-width="${w}">${segs}</g>
+      <circle cx="${f2(tx)}" cy="${f2(ty)}" r="${w / 2}" fill="${mixWhite(base, 0.35)}" class="tip"/>`;
+  }
+  svg.innerHTML = html;
+
+  // Sweep the ring (or its second lap) in, like the watch does.
+  if (!sweepLen || matchMedia('(prefers-reduced-motion: reduce)').matches || !svg.animate) return;
+  svg.querySelector('.sweep').animate([{ strokeDashoffset: sweepLen }, { strokeDashoffset: 0 }],
+    { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)', delay: lap ? 150 : 0, fill: 'backwards' });
+  svg.querySelectorAll('.tip').forEach(t =>
+    t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: 800, fill: 'backwards' }));
 }
 
 /* ---------- Views ---------- */

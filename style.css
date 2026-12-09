@@ -75,8 +75,9 @@ h2 { font-size: 17px; margin: 0 0 10px; }
 .totals { display: flex; gap: 18px; align-items: center; }
 .kcal-ring { position: relative; width: 120px; height: 120px; flex: none; }
 .kcal-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring-bg { fill: none; stroke: var(--line); stroke-width: 10; }
-.ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .4s; }
+.ring-bg { fill: none; stroke: var(--accent); stroke-opacity: .16; stroke-width: 12; }
+.ring-fg { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; }
+.ring-tip { fill: var(--accent); }
 .kcal-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
 .kcal-num { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .kcal-sub { font-size: 12px; line-height: 1.25; color: var(--muted); }
@@ -236,4 +237,6 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .macro.full .lbl span:last-child, .micro .full span:last-child { color: var(--glow); font-weight: 700; }
 .kcal-ring.full svg { filter: drop-shadow(0 0 6px var(--glow)); animation: ring-pulse 1.2s ease-in-out 2; }
 .kcal-ring.full .ring-fg { stroke: var(--glow); }
+.kcal-ring.full .ring-tip { fill: var(--glow); }
+.kcal-ring.full .ring-bg { stroke: var(--glow); }
 @media (prefers-reduced-motion: reduce) { .macro.full .bar, .kcal-ring.full svg { animation: none; } }
