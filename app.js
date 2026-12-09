@@ -211,7 +211,8 @@ function renderLog() {
 /* ---------- Views ---------- */
 function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === name));
+  const tab = name === 'calc' ? 'settings' : name;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === tab));
   if (name !== 'scan') stopCamera();
   if (name === 'log') renderLog();
   window.scrollTo(0, 0);

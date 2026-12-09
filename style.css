@@ -216,3 +216,6 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .legend b { grid-column: 2; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .legend small { color: var(--muted); }
 .btn.block { width: 100%; }
+.page-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
+.page-head h2 { margin: 0; font-size: 19px; }
+.calc-open { margin-top: 14px; }

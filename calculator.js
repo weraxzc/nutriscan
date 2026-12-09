@@ -1,6 +1,6 @@
 'use strict';
 /* Goal calculator: BMR (Mifflin-St Jeor) x activity = TDEE, adjusted for weight goal, split into macros.
-   Uses globals from app.js: state, save, renderGoals, renderLog, toast, $, fmt. */
+   Uses globals from app.js: state, save, renderGoals, renderLog, showView, toast, $, fmt. */
 
 const ACTIVITY = [
   { id: 'sedentary', label: 'Sedentary (desk job, little exercise)', factor: 1.2 },
@@ -166,6 +166,22 @@ function calcGoals(pr) {
     renderGoals();
     renderLog();
     toast(`Goals set: ${fmt(r.target)} kcal/day`);
+    closeCalc();
+  });
+
+  // Page navigation: Settings -> calculator, with the phone's back button returning to Settings.
+  function openCalc() {
+    history.pushState({ view: 'calc' }, '');
+    showView('calc');
+  }
+  function closeCalc() {
+    if (history.state && history.state.view === 'calc') history.back();
+    else showView('settings');
+  }
+  $('#open-calc').addEventListener('click', openCalc);
+  $('#calc-back').addEventListener('click', closeCalc);
+  window.addEventListener('popstate', () => {
+    if ($('#view-calc').classList.contains('active')) showView('settings');
   });
 
   setSliderRanges();

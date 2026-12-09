@@ -73,10 +73,13 @@
       </details>
     </section>
 
-    <!-- SETTINGS -->
-    <section id="view-settings" class="view">
-      <div class="card calc" id="calc">
+    <!-- GOAL CALCULATOR (opened from Settings) -->
+    <section id="view-calc" class="view">
+      <div class="page-head">
+        <button id="calc-back" class="icon-btn" aria-label="Back to settings">‹</button>
         <h2>Calculate my goals</h2>
+      </div>
+      <div class="card calc" id="calc">
         <p class="hint calc-intro">Your daily burn (TDEE) is your resting rate (BMR) times your activity level. Your calorie target adjusts that for your weight goal, then splits it into protein, carbs and fat.</p>
 
         <div class="calc-summary">
@@ -147,9 +150,14 @@
         <p class="hint">Sets calories, protein, carbs, fat and fiber (14 g per 1,000 kcal). These are estimates, not medical advice.</p>
       </div>
 
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view">
       <div class="card">
         <h2>Daily goals</h2>
         <form id="goals-form" class="goals"></form>
+        <button id="open-calc" class="btn block calc-open">Calculate from my body stats ›</button>
       </div>
 
       <div class="card">
