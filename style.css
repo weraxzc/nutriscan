@@ -7,8 +7,9 @@
   --accent: #0f766e;
   --accent-soft: #d5efec;
   --danger: #b42318;
+  --warn: #f59e0b;
   --p: #2563eb;
-  --c: #d97706;
+  --c: #db2777;
   --f: #9333ea;
   --radius: 14px;
   color-scheme: light dark;
@@ -23,8 +24,9 @@
     --accent: #2dd4bf;
     --accent-soft: #11332f;
     --danger: #f97066;
+    --warn: #fbbf24;
     --p: #60a5fa;
-    --c: #fbbf24;
+    --c: #f472b6;
     --f: #c084fc;
   }
 }
@@ -73,7 +75,6 @@ h2 { font-size: 17px; margin: 0 0 10px; }
 .kcal-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring-bg { fill: none; stroke: var(--line); stroke-width: 10; }
 .ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .4s; }
-.ring-fg.over { stroke: var(--danger); }
 .kcal-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
 .kcal-num { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .kcal-sub { font-size: 12px; line-height: 1.25; color: var(--muted); }
@@ -222,3 +223,13 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .meals-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 8px; }
 .meals-head .section-title { margin: 0 4px; }
 .btn.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
+
+/* Goal reached: amber glow */
+@keyframes glow-pulse { 0%, 100% { box-shadow: 0 0 4px 1px var(--warn); } 50% { box-shadow: 0 0 12px 3px var(--warn); } }
+@keyframes ring-pulse { 0%, 100% { filter: drop-shadow(0 0 3px var(--warn)); } 50% { filter: drop-shadow(0 0 9px var(--warn)); } }
+.macro.full .bar { box-shadow: 0 0 8px 2px var(--warn); outline: 1px solid var(--warn); animation: glow-pulse 1.2s ease-in-out 2; }
+.macro.full .bar > i { background: var(--warn) !important; }
+.macro.full .lbl span:last-child, .micro .full span:last-child { color: var(--warn); font-weight: 700; }
+.kcal-ring.full svg { filter: drop-shadow(0 0 6px var(--warn)); animation: ring-pulse 1.2s ease-in-out 2; }
+.kcal-ring.full .ring-fg { stroke: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .macro.full .bar, .kcal-ring.full svg { animation: none; } }

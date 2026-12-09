@@ -203,7 +203,7 @@ function renderLog() {
   const C = 2 * Math.PI * 52;
   arc.style.strokeDasharray = C;
   arc.style.strokeDashoffset = C * (1 - Math.min(pct, 1));
-  arc.classList.toggle('over', pct > 1.05);
+  $('.kcal-ring').classList.toggle('full', pct >= 1);
   $('#kcal-total').textContent = fmt(tot.kcal);
   const left = goal - tot.kcal;
   $('#kcal-goal').innerHTML = left >= 0 ? `${fmt(left)} left<br>of ${fmt(goal)}` : `${fmt(-left)} over<br>of ${fmt(goal)}`;
@@ -213,14 +213,16 @@ function renderLog() {
   $('#macro-bars').innerHTML = ['p', 'c', 'f'].map(k => {
     const n = NUT_BY_KEY[k], g = goals[k] || 1;
     const w = Math.min(100, (tot[k] / g) * 100);
-    return `<div class="macro"><div class="lbl"><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(g)} ${n.unit}</span></div>
+    // Reaching the goal makes the bar glow amber.
+    return `<div class="macro${tot[k] >= g ? ' full' : ''}"><div class="lbl"><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(g)} ${n.unit}</span></div>
       <div class="bar"><i style="width:${w}%;background:${colors[k]}"></i></div></div>`;
   }).join('');
 
   // Other nutrients
   $('#micro-list').innerHTML = ['fib', 'sug', 'sf', 'na'].map(k => {
     const n = NUT_BY_KEY[k];
-    return `<div><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(goals[k])} ${n.unit}</span></div>`;
+    const full = goals[k] > 0 && tot[k] >= goals[k];
+    return `<div${full ? ' class="full"' : ''}><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(goals[k])} ${n.unit}</span></div>`;
   }).join('');
 
   // Entries
