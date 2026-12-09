@@ -8,6 +8,7 @@
   --accent-soft: #d5efec;
   --danger: #b42318;
   --warn: #f59e0b;
+  --good: #16a34a;
   --p: #2563eb;
   --c: #db2777;
   --f: #9333ea;
@@ -25,6 +26,7 @@
     --accent-soft: #11332f;
     --danger: #f97066;
     --warn: #fbbf24;
+    --good: #4ade80;
     --p: #60a5fa;
     --c: #f472b6;
     --f: #c084fc;
@@ -224,12 +226,14 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .meals-head .section-title { margin: 0 4px; }
 .btn.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
 
-/* Goal reached: amber glow */
-@keyframes glow-pulse { 0%, 100% { box-shadow: 0 0 4px 1px var(--warn); } 50% { box-shadow: 0 0 12px 3px var(--warn); } }
-@keyframes ring-pulse { 0%, 100% { filter: drop-shadow(0 0 3px var(--warn)); } 50% { filter: drop-shadow(0 0 9px var(--warn)); } }
-.macro.full .bar { box-shadow: 0 0 8px 2px var(--warn); outline: 1px solid var(--warn); animation: glow-pulse 1.2s ease-in-out 2; }
-.macro.full .bar > i { background: var(--warn) !important; }
-.macro.full .lbl span:last-child, .micro .full span:last-child { color: var(--warn); font-weight: 700; }
-.kcal-ring.full svg { filter: drop-shadow(0 0 6px var(--warn)); animation: ring-pulse 1.2s ease-in-out 2; }
-.kcal-ring.full .ring-fg { stroke: var(--warn); }
+/* Goal reached: amber glow for limits, green for goals to reach (protein, fiber) */
+.full { --glow: var(--warn); }
+.full.good { --glow: var(--good); }
+@keyframes glow-pulse { 0%, 100% { box-shadow: 0 0 4px 1px var(--glow); } 50% { box-shadow: 0 0 12px 3px var(--glow); } }
+@keyframes ring-pulse { 0%, 100% { filter: drop-shadow(0 0 3px var(--glow)); } 50% { filter: drop-shadow(0 0 9px var(--glow)); } }
+.macro.full .bar { box-shadow: 0 0 8px 2px var(--glow); outline: 1px solid var(--glow); animation: glow-pulse 1.2s ease-in-out 2; }
+.macro.full .bar > i { background: var(--glow) !important; }
+.macro.full .lbl span:last-child, .micro .full span:last-child { color: var(--glow); font-weight: 700; }
+.kcal-ring.full svg { filter: drop-shadow(0 0 6px var(--glow)); animation: ring-pulse 1.2s ease-in-out 2; }
+.kcal-ring.full .ring-fg { stroke: var(--glow); }
 @media (prefers-reduced-motion: reduce) { .macro.full .bar, .kcal-ring.full svg { animation: none; } }

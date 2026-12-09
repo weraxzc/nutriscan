@@ -4,15 +4,18 @@
 // key: short key used in QR payload and storage
 const NUTRIENTS = [
   { key: 'kcal', label: 'Calories', unit: 'kcal', goal: 2000, aliases: ['calories', 'cal', 'energy'] },
-  { key: 'p',    label: 'Protein',  unit: 'g',    goal: 120,  aliases: ['protein'] },
+  // aim: 'min' = a goal to reach (glows green), otherwise a limit to stay under (glows amber)
+  { key: 'p',    label: 'Protein',  unit: 'g',    goal: 120,  aim: 'min', aliases: ['protein'] },
   { key: 'c',    label: 'Carbs',    unit: 'g',    goal: 230,  aliases: ['carbs', 'carbohydrates', 'carb'] },
   { key: 'f',    label: 'Fat',      unit: 'g',    goal: 70,   aliases: ['fat', 'total_fat'] },
-  { key: 'fib',  label: 'Fiber',    unit: 'g',    goal: 30,   aliases: ['fiber', 'fibre'] },
+  { key: 'fib',  label: 'Fiber',    unit: 'g',    goal: 30,   aim: 'min', aliases: ['fiber', 'fibre'] },
   { key: 'sug',  label: 'Sugar',    unit: 'g',    goal: 50,   aliases: ['sugar', 'sugars'] },
   { key: 'sf',   label: 'Sat. fat', unit: 'g',    goal: 20,   aliases: ['saturated_fat', 'satfat', 'sat_fat'] },
   { key: 'na',   label: 'Sodium',   unit: 'mg',   goal: 2300, aliases: ['sodium', 'salt_mg'] },
 ];
 const NUT_BY_KEY = Object.fromEntries(NUTRIENTS.map(n => [n.key, n]));
+/** CSS classes for a value that reached its goal: green for goals to reach, amber for limits. */
+function fullClass(key) { return NUT_BY_KEY[key].aim === 'min' ? 'full good' : 'full'; }
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 const STORE_KEY = 'nutriscan.v1';
 const GOALS_SINCE_START = '0000-01-01';
@@ -214,7 +217,7 @@ function renderLog() {
     const n = NUT_BY_KEY[k], g = goals[k] || 1;
     const w = Math.min(100, (tot[k] / g) * 100);
     // Reaching the goal makes the bar glow amber.
-    return `<div class="macro${tot[k] >= g ? ' full' : ''}"><div class="lbl"><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(g)} ${n.unit}</span></div>
+    return `<div class="macro${tot[k] >= g ? ' ' + fullClass(k) : ''}"><div class="lbl"><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(g)} ${n.unit}</span></div>
       <div class="bar"><i style="width:${w}%;background:${colors[k]}"></i></div></div>`;
   }).join('');
 
@@ -222,7 +225,7 @@ function renderLog() {
   $('#micro-list').innerHTML = ['fib', 'sug', 'sf', 'na'].map(k => {
     const n = NUT_BY_KEY[k];
     const full = goals[k] > 0 && tot[k] >= goals[k];
-    return `<div${full ? ' class="full"' : ''}><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(goals[k])} ${n.unit}</span></div>`;
+    return `<div${full ? ` class="${fullClass(k)}"` : ''}><span>${n.label}</span><span>${fmt(tot[k])} / ${fmt(goals[k])} ${n.unit}</span></div>`;
   }).join('');
 
   // Entries
