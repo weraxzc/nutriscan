@@ -16,7 +16,8 @@ const NUTRIENTS = [
 const NUT_BY_KEY = Object.fromEntries(NUTRIENTS.map(n => [n.key, n]));
 /** CSS classes for a value that reached its goal: green for goals to reach, amber for limits. */
 function fullClass(key) { return NUT_BY_KEY[key].aim === 'min' ? 'full good' : 'full'; }
-const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Drink'];
+const MEAL_ALIASES = { beverage: 'Drink', drinks: 'Drink', snacks: 'Snack' };
 const STORE_KEY = 'nutriscan.v1';
 const GOALS_SINCE_START = '0000-01-01';
 
@@ -25,8 +26,9 @@ const CLAUDE_PROMPT = `You are my nutrition logger. Whenever I describe somethin
 For each meal:
 1. Briefly list your assumptions (portion sizes, cooking method).
 2. Build ONE line of minified JSON in exactly this format (numbers only, no units, round to whole numbers):
-{"v":1,"name":"<short meal name>","meal":"<Breakfast|Lunch|Dinner|Snack>","kcal":0,"p":0,"c":0,"f":0,"fib":0,"sug":0,"sf":0,"na":0,"items":[{"n":"<food>","q":"<amount>","kcal":0}]}
+{"v":1,"name":"<short meal name>","meal":"<Breakfast|Lunch|Dinner|Snack|Drink>","kcal":0,"p":0,"c":0,"f":0,"fib":0,"sug":0,"sf":0,"na":0,"items":[{"n":"<food>","q":"<amount>","kcal":0}]}
    p = protein g, c = carbs g, f = fat g, fib = fiber g, sug = sugar g, sf = saturated fat g, na = sodium mg.
+   Use "Drink" for a drink on its own (coffee, smoothie, juice, beer); a drink that is part of a meal goes in that meal.
    Add "at":"YYYY-MM-DDTHH:MM" only if I tell you when I ate. Leave out "meal" if unclear.
    Keep it short: at most 8 items and short item names, so the QR code stays easy to scan.
 3. Generate a QR code image that encodes that exact JSON string (for example with Python's qrcode library, or an HTML artifact). Use error correction level M and a white margin.
@@ -165,6 +167,7 @@ function normalizeMeal(raw) {
     if (!isNaN(d)) at = d;
   }
   let meal = lower.meal || lower.type;
+  if (typeof meal === 'string') meal = MEAL_ALIASES[meal.toLowerCase()] || meal;
   meal = MEALS.find(m => typeof meal === 'string' && m.toLowerCase() === meal.toLowerCase()) || null;
 
   let items = Array.isArray(lower.items) ? lower.items.map(it => {
@@ -339,6 +342,7 @@ function showView(name) {
 const dialog = $('#entry-dialog');
 const form = $('#entry-form');
 
+form.meal.innerHTML = MEALS.map(m => `<option>${m}</option>`).join('');
 $('#nutrient-fields').innerHTML = NUTRIENTS.map(n =>
   `<label>${n.label} (${n.unit})<input name="${n.key}" type="number" inputmode="decimal" min="0" step="any"></label>`
 ).join('');

@@ -35,7 +35,7 @@ One line of minified JSON:
 |---|---|---|---|
 | `v` | format version (`1`) | | recommended |
 | `name` | short meal name | | recommended |
-| `meal` | `Breakfast`, `Lunch`, `Dinner`, or `Snack` | | no (guessed from time) |
+| `meal` | `Breakfast`, `Lunch`, `Dinner`, `Snack`, or `Drink` | | no (guessed from time) |
 | `at` | when eaten, local `YYYY-MM-DDTHH:MM` | | no (defaults to now) |
 | `kcal` | energy | kcal | at least one nutrient |
 | `p` / `c` / `f` | protein / carbs / fat | g | |
