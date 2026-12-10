@@ -58,6 +58,10 @@ python3 -m http.server 8000   # then open http://localhost:8000
 For your phone, host it on HTTPS, e.g. GitHub Pages: push this folder to a repo and enable Pages.
 When you change app files, bump `VERSION` in `sw.js` so phones pick up the update.
 
+## iPhone app
+
+A native SwiftUI version lives in [`ios/`](ios/README.md), with setup steps for Xcode and AltStore.
+
 ## Files
 
 - `index.html`, `style.css`, `app.js`: the app
